@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net; img-src https: data:; connect-src https://www.googleapis.com https://graph.facebook.com; base-uri 'none'; form-action 'none'">
+<meta name="description" content="유튜브·인스타 릴스 채널의 영상 정보를 기간별 표로 정리합니다.">
+<link rel="icon" href="data:,">
+<title>채널 모니터</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>채널 모니터</h1>
+  <div class="top-actions">
+    <select id="history" aria-label="지난 수집 기록"></select>
+    <button id="open-settings" class="quiet">설정</button>
+  </div>
+</header>
+
+<form id="form" class="collect">
+  <label class="links">채널 링크
+    <textarea id="links" rows="2" spellcheck="false" placeholder="https://www.youtube.com/@채널이름&#10;https://www.instagram.com/계정이름"></textarea>
+  </label>
+  <fieldset>
+    <legend>기간</legend>
+    <div class="segment" id="presets">
+      <button type="button" data-days="7">1주</button>
+      <button type="button" data-days="30">1개월</button>
+      <button type="button" data-days="90">3개월</button>
+      <button type="button" data-days="365">1년</button>
+    </div>
+    <div class="dates">
+      <input type="date" id="start" aria-label="시작일" required>
+      <span>~</span>
+      <input type="date" id="end" aria-label="종료일" required>
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend>유튜브 영상 종류</legend>
+    <label class="check"><input type="checkbox" name="section" value="youtube_long" checked> 롱폼</label>
+    <label class="check"><input type="checkbox" name="section" value="youtube_short" checked> 숏폼</label>
+  </fieldset>
+  <button class="primary" id="submit">수집 시작</button>
+</form>
+
+<main>
+  <p id="message" class="message" role="alert" hidden></p>
+  <div id="progress" class="progress" role="status" hidden>
+    <span class="pulse"></span><span id="progress-text"></span>
+    <button id="cancel" class="quiet">중지</button>
+  </div>
+
+  <section id="empty" class="empty">
+    <h2>채널 링크를 넣고 기간을 고르면 표로 정리됩니다</h2>
+    <p>유튜브 롱폼·숏폼과 인스타 릴스를 링크만 보고 구분합니다. 여러 채널은 한 줄에 하나씩 넣으세요.</p>
+    <p>처음 한 번은 <button class="link" id="empty-settings">설정</button>에서 유튜브 API 키(무료)를 넣어야 합니다. 인스타 릴스는 토큰이 따로 필요합니다.</p>
+  </section>
+
+  <section id="result" hidden>
+    <div id="profiles" class="profiles"></div>
+    <div class="bar">
+      <nav id="tabs" class="tabs" role="tablist"></nav>
+      <div class="bar-actions">
+        <input id="search" type="search" placeholder="제목 검색" aria-label="제목 검색">
+        <button id="export" class="quiet">엑셀로 저장</button>
+        <button id="delete" class="quiet">기록 삭제</button>
+      </div>
+    </div>
+    <div id="types" class="types" aria-label="유형별 요약"></div>
+    <div class="table-wrap"><table>
+      <thead><tr id="head"></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+    <p id="none" class="none" hidden>조건에 맞는 영상이 없습니다.</p>
+  </section>
+</main>
+
+<dialog id="settings">
+  <form id="settings-form">
+    <h2>설정</h2>
+    <p>입력한 값은 이 브라우저에만 저장됩니다. 공용 컴퓨터에서는 쓰고 나서 지워 주세요.</p>
+    <label>유튜브 API 키 <small>구글에서 무료로 발급</small>
+      <input name="youtube_api_key" type="password" autocomplete="off"></label>
+    <label>인스타그램 계정 ID <small>내 비즈니스/크리에이터 계정의 숫자 ID</small>
+      <input name="instagram_user_id" inputmode="numeric" autocomplete="off"></label>
+    <label>인스타그램 액세스 토큰
+      <input name="instagram_token" type="password" autocomplete="off"></label>
+    <p class="hint"><a href="https://github.com/blank1016926/channel-monitor#readme" target="_blank" rel="noopener">발급 방법 보기</a> · 빈칸으로 두면 기존 값이 유지됩니다.</p>
+    <p id="settings-error" class="message" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" id="clear-settings" class="link">저장된 값 지우기</button>
+      <button type="button" id="close-settings" class="quiet">닫기</button>
+      <button class="primary">저장</button>
+    </div>
+  </form>
+</dialog>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
