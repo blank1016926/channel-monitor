@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { collect, parseLink, kstDate, seconds } from '../js/collect.js';
 import { guess } from '../js/classify.js';
 import { buildWorkbook } from '../js/export.js';
+import { buildTable, toHtml, toText } from '../js/sheet.js';
 
 const base = { start: '2026-12-01', end: '2026-12-30', sections: ['youtube_long', 'youtube_short'], cancelled: () => false,
   settings: { youtube_api_key: 'k', instagram_user_id: '1', instagram_token: 't' } };
@@ -60,4 +61,12 @@ test('엑셀: 제목이 수식으로 바뀌지 않는다', () => {
   const wb = buildWorkbook(ExcelJS, { ...base, profiles: [], items: [{ section: 'youtube_long', channel: 'c', title: '=1+1', published: '2026-12-01', type: '일상', views: 3, likes: null, comments: 1, duration: 65, url: 'https://x', note: '메모' }] });
   const ws = wb.getWorksheet('유튜브 롱폼');
   assert.equal(ws.getCell('C3').type, ExcelJS.ValueType.String); assert.equal(ws.getCell('I3').value, '1분 05초');
+});
+test('구글 시트: 썸네일 없이, 제목은 글자로', () => {
+  const item = { section: 'youtube_short', channel: 'c', title: '=1+1 <b>\t"x"', published: '2026-12-01', type: '일상', views: 3, likes: null, comments: 1, duration: 9, url: 'https://x', thumbnail: 'https://img', note: '' };
+  const rows = buildTable([item]);
+  assert.deepEqual(rows[0], ['구분', '채널', '콘텐츠 제목', '업로드 날짜', '유형', '조회수', '좋아요', '댓글수', '길이', '링크', '특이사항']);
+  assert.equal(rows[1][2], `'=1+1 <b> "x"`); assert.equal(rows[1][6], '');
+  assert.ok(toHtml(rows).includes('&lt;b&gt;')); assert.ok(!toHtml(rows).includes('https://img'));
+  assert.equal(toText(rows).split('\n')[1].split('\t').length, 11);
 });

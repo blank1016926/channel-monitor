@@ -12,14 +12,22 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="top">
-  <h1>채널 모니터</h1>
-  <div class="top-actions">
-    <select id="history" aria-label="지난 수집 기록"></select>
+<aside class="side">
+  <div class="side-top">
+    <h1>채널 모니터</h1>
     <button id="open-settings" class="quiet">설정</button>
   </div>
-</header>
+  <button id="new-run" class="primary">새로 수집</button>
+  <h2 id="history-title">수집 기록</h2>
+  <ul id="history" aria-labelledby="history-title"></ul>
+</aside>
 
+<main>
+  <p id="message" class="message" role="alert" hidden></p>
+
+  <section id="collect">
+    <h2 class="page-title">어떤 채널을 모을까요?</h2>
+    <p class="lead">유튜브와 인스타 릴스는 링크만 보고 구분합니다. 여러 채널은 한 줄에 하나씩 넣으세요.</p>
 <form id="form" class="collect">
   <label class="links">채널 링크
     <textarea id="links" rows="2" spellcheck="false" placeholder="https://www.youtube.com/@채널이름&#10;https://www.instagram.com/계정이름"></textarea>
@@ -45,38 +53,69 @@
   </fieldset>
   <button class="primary" id="submit">수집 시작</button>
 </form>
-
-<main>
-  <p id="message" class="message" role="alert" hidden></p>
-  <div id="progress" class="progress" role="status" hidden>
-    <span class="pulse"></span><span id="progress-text"></span>
-    <button id="cancel" class="quiet">중지</button>
-  </div>
-
-  <section id="empty" class="empty">
-    <h2>채널 링크를 넣고 기간을 고르면 표로 정리됩니다</h2>
-    <p>유튜브 롱폼·숏폼과 인스타 릴스를 링크만 보고 구분합니다. 여러 채널은 한 줄에 하나씩 넣으세요.</p>
-    <p>처음 한 번은 <button class="link" id="empty-settings">설정</button>에서 유튜브 API 키(무료)를 넣어야 합니다. 인스타 릴스는 토큰이 따로 필요합니다.</p>
+    <div id="progress" class="progress" role="status" hidden>
+      <span class="pulse"></span><span id="progress-text"></span>
+      <button id="cancel" class="quiet">중지</button>
+    </div>
+    <p id="first-time" class="lead">처음 한 번은 <button class="link" id="empty-settings">설정</button>에서 유튜브 API 키(무료)를 넣어야 합니다.</p>
   </section>
 
   <section id="result" hidden>
-    <div id="profiles" class="profiles"></div>
-    <div class="bar">
-      <nav id="tabs" class="tabs" role="tablist"></nav>
-      <div class="bar-actions">
-        <input id="search" type="search" placeholder="제목 검색" aria-label="제목 검색">
+    <header class="result-head">
+      <div>
+        <h2 id="run-title" class="page-title"></h2>
+        <p id="run-period" class="lead"></p>
+      </div>
+      <div class="actions">
+        <button id="open-sheet" class="primary">구글 시트로 보내기</button>
         <button id="export" class="quiet">엑셀로 저장</button>
-        <button id="delete" class="quiet">기록 삭제</button>
+        <button id="delete" class="quiet">삭제</button>
+      </div>
+    </header>
+    <div id="profiles" class="profiles"></div>
+    <nav id="tabs" class="tabs" role="tablist"></nav>
+    <dl id="summary" class="summary"></dl>
+    <figure class="chart">
+      <figcaption>올린 순서대로 본 조회수. 막대를 누르면 그 영상으로 이동합니다.</figcaption>
+      <div id="bars" class="bars" aria-hidden="true"></div>
+      <div class="axis"><span id="axis-start"></span><span id="axis-end"></span></div>
+    </figure>
+    <div class="filters">
+      <div id="types" class="types" role="group" aria-label="유형별로 보기"></div>
+      <div class="find">
+        <input id="search" type="search" placeholder="제목 검색" aria-label="제목 검색">
+        <select id="sort" aria-label="정렬">
+          <option value="published">최신순</option>
+          <option value="views">조회수 높은 순</option>
+          <option value="likes">좋아요 많은 순</option>
+          <option value="comments">댓글 많은 순</option>
+        </select>
       </div>
     </div>
-    <div id="types" class="types" aria-label="유형별 요약"></div>
-    <div class="table-wrap"><table>
+    <table>
       <thead><tr id="head"></tr></thead>
       <tbody id="rows"></tbody>
-    </table></div>
-    <p id="none" class="none" hidden>조건에 맞는 영상이 없습니다.</p>
+    </table>
+    <p id="none" class="none" hidden></p>
   </section>
 </main>
+
+<dialog id="sheet">
+  <h2>구글 시트로 보내기</h2>
+  <label>보낼 범위
+    <select id="sheet-scope"></select></label>
+  <ol>
+    <li>아래 버튼을 누르면 표가 복사되고 새 구글 시트가 열립니다.</li>
+    <li>열린 시트에서 <kbd>Ctrl</kbd>+<kbd>V</kbd>를 누릅니다. 맥은 <kbd>⌘</kbd>+<kbd>V</kbd>입니다.</li>
+  </ol>
+  <p>기존 시트에 넣으려면 그 시트를 열고 원하는 칸에 붙여 넣어도 됩니다.</p>
+  <p id="sheet-status" class="done" role="status" hidden></p>
+  <div class="dialog-actions">
+    <button type="button" id="close-sheet" class="quiet">닫기</button>
+    <button type="button" id="copy-only" class="quiet">복사만 하기</button>
+    <button type="button" id="copy-open" class="primary">복사하고 시트 열기</button>
+  </div>
+</dialog>
 
 <dialog id="settings">
   <form id="settings-form">

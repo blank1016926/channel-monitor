@@ -1,6 +1,7 @@
 import { TYPES } from './classify.js';
 import { CollectError, collect, parseLink } from './collect.js';
 import { SECTIONS, download, duration as length, summarize } from './export.js';
+import { copyTable } from './sheet.js';
 import * as store from './store.js';
 
 const $ = id => document.getElementById(id);
@@ -16,7 +17,7 @@ function el(tag, props = {}, ...kids) {
   return node;
 }
 const num = n => n == null ? '–' : n.toLocaleString('ko-KR');
-const compact = n => n == null ? '–' : new Intl.NumberFormat('ko-KR', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+const compact = n => n == null || n < 10000 ? num(n == null ? n : Math.round(n)) : new Intl.NumberFormat('ko-KR', { notation: 'compact', maximumFractionDigits: 1, useGrouping: 'always' }).format(n);
 const duration = s => length(s) ?? '–';
 const safeUrl = u => /^https:\/\//.test(u || '') ? u : null;
 
@@ -79,33 +80,50 @@ $('form').onsubmit = async e => {
   // 아무것도 얻지 못한 실패는 기록으로 남기지 않는다.
   if (!run.items.length && !run.profiles.length) return message(run.errors.join('\n'));
   try { run.id = await store.addRun(run); } catch (err) { run.errors.push(err.message); }
-  $('search').value = '';
   show(run);
   await history().catch(() => {});
 };
 function setBusy(busy) {
   state.busy = busy; state.cancel = false;
-  $('submit').disabled = busy; $('progress').hidden = !busy;
+  $('submit').disabled = $('new-run').disabled = busy; $('progress').hidden = !busy;
 }
 $('cancel').onclick = () => { state.cancel = true; $('progress-text').textContent = '중지하는 중…'; };
 
 function show(run) {
   state.section = state.type = null;
+  $('search').value = '';
   state.run = run && { ...run, items: store.withNotes(run.items) };
   message(run?.errors.join('\n'));
   render();
+  markCurrent();
 }
+const dot = d => d.replaceAll('-', '.');
+const period = r => `${dot(r.start)} ~ ${dot(r.start.slice(0, 4) === r.end.slice(0, 4) ? r.end.slice(5) : r.end)}`;
+const when = iso => new Date(iso).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const names = r => r.profiles.map(p => p.name).filter((n, i, all) => all.indexOf(n) === i).join(', ') || '채널';
+const SHORT = { youtube_long: '롱폼', youtube_short: '숏폼', instagram_reels: '릴스' };
+
 async function history() {
   const runs = await store.listRuns();
-  $('history').replaceChildren(el('option', { value: '' }, runs.length ? '지난 수집 기록' : '수집 기록 없음'),
-    ...runs.map(r => el('option', { value: r.id }, `${r.profiles.map(p => p.name).join(', ') || '채널'} · ${r.start} ~ ${r.end} · ${r.items.length}개`)));
-  $('history').value = state.run?.id ?? '';
+  $('first-time').hidden = !!store.settings().youtube_api_key;
+  $('history').replaceChildren(...runs.map(r => {
+    const counts = Object.keys(SHORT).map(s => [SHORT[s], r.items.filter(i => i.section === s).length]).filter(c => c[1]);
+    return el('li', {}, el('button', { value: r.id, onclick: () => open(r.id) },
+      el('b', {}, names(r)), el('span', {}, period(r)),
+      el('span', {}, counts.map(([k, n]) => `${k} ${n}개`).join(', ') || '영상 없음'), el('span', {}, `${when(r.created)} 수집`)));
+  }));
+  if (!runs.length) $('history').append(el('li', { className: 'no-history' }, '아직 수집한 기록이 없습니다.'));
+  markCurrent();
   return runs;
 }
-$('history').onchange = async e => {
-  if (!e.target.value) return;
-  try { show(await store.getRun(Number(e.target.value))); } catch (err) { message(err.message); }
-};
+function markCurrent() {
+  for (const b of $('history').querySelectorAll('button')) b.setAttribute('aria-current', Number(b.value) === state.run?.id);
+}
+async function open(id) {
+  if (state.busy) return message('수집이 끝난 뒤에 볼 수 있습니다.');
+  try { show(await store.getRun(id)); window.scrollTo(0, 0); } catch (err) { message(err.message); }
+}
+$('new-run').onclick = () => { show(null); $('links').focus(); };
 $('delete').onclick = async () => {
   if (!confirm('이 수집 기록을 지울까요? 직접 적은 유형과 특이사항은 남습니다.')) return;
   try {
@@ -119,46 +137,116 @@ $('export').onclick = async () => {
   $('export').disabled = false;
 };
 
-// 표
+// 구글 시트
+function openSheet() {
+  const all = state.run.items, now = visible();
+  $('sheet-scope').replaceChildren(
+    el('option', { value: 'all' }, `이 기록 전체 (${all.length}개)`),
+    el('option', { value: 'now' }, `지금 보는 목록만 (${SECTIONS[state.section][0]} ${now.length}개)`));
+  $('sheet-status').hidden = true;
+  $('sheet').showModal();
+}
+async function sendToSheet(openAfter) {
+  const items = $('sheet-scope').value === 'now' ? visible() : Object.keys(SECTIONS).flatMap(s => state.run.items.filter(i => i.section === s));
+  const status = $('sheet-status');
+  status.hidden = false;
+  try {
+    await copyTable(items);
+    status.replaceChildren(`${items.length}개를 복사했습니다. 시트에서 Ctrl+V를 누르세요. `,
+      el('a', { href: 'https://sheets.new', target: '_blank', rel: 'noopener' }, '새 시트 열기'));
+    if (openAfter) window.open('https://sheets.new', '_blank', 'noopener');
+  } catch { status.textContent = '복사하지 못했습니다. 브라우저 주소창 옆에서 클립보드 사용을 허용하고 다시 눌러 주세요.'; }
+}
+$('open-sheet').onclick = openSheet;
+$('close-sheet').onclick = () => $('sheet').close();
+$('copy-only').onclick = () => sendToSheet(false);
+$('copy-open').onclick = () => sendToSheet(true);
+
+// 기록 화면
 const COLUMNS = [
-  ['번호', null], ['콘텐츠 제목', 'title', 'l'], ['업로드', 'published'], ['유형', 'type', 'l'],
-  ['조회수', 'views'], ['좋아요', 'likes'], ['댓글', 'comments'],
-  ['길이', 'duration', '', 'youtube'], ['리포스트', 'reposts', '', 'instagram'], ['특이사항', null, 'l'],
+  ['콘텐츠', 'title', 'l'], ['업로드', 'published'], ['길이', 'duration', '', 'youtube'], ['유형', 'type', 'l'],
+  ['조회수', 'views'], ['좋아요', 'likes'], ['댓글', 'comments'], ['리포스트', 'reposts', '', 'instagram'], ['특이사항', null, 'l'],
 ];
+const inSection = () => state.run.items.filter(i => i.section === state.section);
+function visible() {
+  const q = $('search').value.trim().toLowerCase(), key = state.sort, dir = state.desc ? -1 : 1;
+  return inSection().filter(i => (!state.type || i.type === state.type) && (!q || i.title.toLowerCase().includes(q)))
+    .sort((a, b) => {
+      if (a[key] == null || b[key] == null) return (a[key] == null) - (b[key] == null);
+      return dir * (typeof a[key] === 'number' ? a[key] - b[key] : a[key].localeCompare(b[key], 'ko'));
+    });
+}
 
 function render() {
   const run = state.run;
-  $('empty').hidden = !!run;
+  $('collect').hidden = !!run;
   $('result').hidden = !run;
-  if (!run) return;
+  if (!run) { delete document.body.dataset.section; return; }
   const present = Object.keys(SECTIONS).filter(s => run.items.some(i => i.section === s));
   if (!present.includes(state.section)) state.section = present[0] || null;
   document.body.dataset.section = state.section || '';
+  $('result').classList.toggle('no-items', !present.length);
+  $('open-sheet').disabled = !present.length;
 
-  $('profiles').replaceChildren(...run.profiles.map(p => el('div', { className: 'profile' },
-    el('b', {}, p.name), ' ', el('span', {}, p.handle === p.name ? '' : p.handle),
-    el('dl', {}, ...[[p.platform === 'youtube' ? '구독자' : '팔로워', p.followers],
-      [p.platform === 'youtube' ? '동영상' : '게시물', p.posts], ['총 조회수', p.total_views]]
-      .filter(x => x[1] != null).map(([k, v]) => el('div', {}, el('dt', {}, k), el('dd', {}, (k === '동영상' || k === '게시물') ? num(v) : compact(v))))))));
+  $('run-title').textContent = names(run);
+  $('run-period').textContent = `${period(run)} 영상, ${when(run.created)}에 수집`;
+  $('profiles').replaceChildren(...run.profiles.map(p => el('p', {}, el('b', {}, p.handle),
+    ...[[p.platform === 'youtube' ? '구독자' : '팔로워', compact(p.followers), p.followers],
+      [p.platform === 'youtube' ? '동영상' : '게시물', num(p.posts), p.posts], ['총 조회수', compact(p.total_views), p.total_views]]
+      .filter(x => x[2] != null).map(([k, v]) => el('span', {}, `${k} ${v}`)))));
   $('tabs').replaceChildren(...present.map(s => {
     const b = el('button', { role: 'tab', onclick: () => { state.section = s; state.type = null; render(); } },
-      `${SECTIONS[s][0]} ${run.items.filter(i => i.section === s).length}`);
+      SECTIONS[s][0], el('span', {}, run.items.filter(i => i.section === s).length));
     b.setAttribute('aria-selected', s === state.section);
     return b;
   }));
-  renderTypes(); renderTable();
+  renderSummary(); renderTypes(); renderTable();
+}
+
+function renderSummary() {
+  const known = inSection().filter(i => i.views != null), total = known.reduce((a, i) => a + i.views, 0);
+  const best = known.reduce((a, i) => !a || i.views > a.views ? i : a, null);
+  $('summary').replaceChildren(...[
+    ['총 조회수', compact(known.length ? total : null)], ['영상당 평균', compact(known.length ? total / known.length : null)],
+    ['가장 많이 본 영상', best && el('button', { className: 'link', onclick: () => jump(best) }, `${best.title}`), best && compact(best.views)],
+  ].filter(x => x[1]).map(([k, v, extra]) => el('div', {}, el('dt', {}, k), el('dd', {}, v, extra ? el('span', {}, extra) : null))));
 }
 
 function renderTypes() {
-  const groups = summarize(state.run.items.filter(i => i.section === state.section));
+  const items = inSection(), groups = summarize(items);
   if (state.type && !groups.some(g => g[0] === state.type)) state.type = null;
-  $('types').replaceChildren(...groups.map(([name, count, avg]) => {
-    const b = el('button', { onclick: () => { state.type = state.type === name ? null : name; renderTypes(); renderTable(); } },
-      el('b', {}, name), `${count}개`, el('small', {}, `평균 조회수 ${compact(avg)}`));
-    b.setAttribute('aria-pressed', state.type === name);
+  const button = (value, name, count, avg) => {
+    const b = el('button', { onclick: () => { state.type = value; renderTypes(); renderTable(); } },
+      el('b', {}, name), ` ${count}개`, el('small', {}, `평균 ${compact(avg)}`));
+    b.setAttribute('aria-pressed', state.type === value);
     return b;
-  }));
+  };
+  const known = items.filter(i => i.views != null);
+  $('types').replaceChildren(
+    button(null, '전체', items.length, known.length ? known.reduce((a, i) => a + i.views, 0) / known.length : null),
+    ...groups.map(([name, count, avg]) => button(name, name, count, avg)));
 }
+
+function renderBars(shown) {
+  const items = inSection().sort((a, b) => a.published.localeCompare(b.published));
+  const max = Math.max(1, ...items.map(i => i.views || 0)), on = new Set(shown);
+  $('bars').replaceChildren(...items.map(i => {
+    const fill = el('i'); fill.style.height = `${Math.max(2, (i.views || 0) / max * 100)}%`;
+    return el('span', { className: on.has(i) ? '' : 'off', title: `${dot(i.published)}  ${i.title}\n조회수 ${num(i.views)}`, onclick: () => jump(i) }, fill);
+  }));
+  $('axis-start').textContent = items.length ? dot(items[0].published) : '';
+  $('axis-end').textContent = items.length > 1 ? dot(items.at(-1).published) : '';
+}
+function jump(item) {
+  if (!visible().includes(item)) { state.type = null; $('search').value = ''; renderTypes(); renderTable(); }
+  const tr = [...$('rows').children].find(r => r.dataset.id === item.id);
+  tr.scrollIntoView({ block: 'center' });
+  $('rows').querySelector('.found')?.classList.remove('found');
+  tr.classList.add('found');
+}
+
+function sortBy(key, desc) { state.sort = key; state.desc = desc; renderTable(); }
+$('sort').onchange = e => sortBy(e.target.value, true);
 
 function renderTable() {
   const platform = (state.section || '').split('_')[0];
@@ -168,48 +256,42 @@ function renderTable() {
     if (!key) { th.append(el('span', {}, label)); return th; }
     const active = state.sort === key;
     if (active) th.setAttribute('aria-sort', state.desc ? 'descending' : 'ascending');
-    th.append(el('button', { onclick: () => {
-      state.desc = active ? !state.desc : !['title', 'type'].includes(key);
-      state.sort = key; renderTable();
-    } }, label + (active ? (state.desc ? ' ↓' : ' ↑') : '')));
+    th.append(el('button', { onclick: () => sortBy(key, active ? !state.desc : !['title', 'type'].includes(key)) },
+      label + (active ? (state.desc ? ' ↓' : ' ↑') : '')));
     return th;
   }));
+  $('sort').value = state.desc ? state.sort : '';
 
-  const inSection = state.run.items.filter(i => i.section === state.section);
-  const max = Math.max(1, ...inSection.map(i => i.views || 0));
-  const q = $('search').value.trim().toLowerCase();
-  const list = inSection.filter(i => (!state.type || i.type === state.type) && (!q || i.title.toLowerCase().includes(q)));
-  const key = state.sort, dir = state.desc ? -1 : 1;
-  list.sort((a, b) => {
-    if (a[key] == null || b[key] == null) return (a[key] == null) - (b[key] == null);
-    return dir * (typeof a[key] === 'number' ? a[key] - b[key] : a[key].localeCompare(b[key], 'ko'));
-  });
-  const many = new Set(inSection.map(i => i.channel)).size > 1;
-  $('rows').replaceChildren(...list.map((i, n) => row(i, n, max, platform, many)));
+  const list = visible(), all = inSection();
+  const many = new Set(all.map(i => i.channel)).size > 1;
+  $('rows').replaceChildren(...list.map(i => row(i, platform, many)));
+  renderBars(list);
   $('none').hidden = list.length > 0;
-  $('none').textContent = inSection.length ? '조건에 맞는 영상이 없습니다.' : '이 기간에 올라온 영상을 찾지 못했습니다. 기간을 넓혀 보세요.';
+  $('none').textContent = all.length ? '조건에 맞는 영상이 없습니다.' : '이 기간에 올라온 영상을 찾지 못했습니다. 기간을 넓혀 다시 수집해 보세요.';
 }
 
-function row(i, n, max, platform, many) {
+function row(i, platform, many) {
+  const url = safeUrl(i.url);
+  const link = (props, kid) => el(url ? 'a' : 'span', url ? { ...props, href: url, target: '_blank', rel: 'noopener' } : props, kid);
   const img = safeUrl(i.thumbnail) && el('img', { src: i.thumbnail, alt: '', loading: 'lazy', onerror: e => { e.target.style.visibility = 'hidden'; } });
-  const link = el('a', { title: i.title, target: '_blank', rel: 'noopener' }, i.title);
-  if (safeUrl(i.url)) link.href = i.url;
-  const bar = el('i'); bar.style.width = `${(i.views || 0) / max * 100}%`;
   const type = el('select', { className: i.auto ? 'auto' : '', title: i.auto ? '제목으로 추정한 유형입니다' : '', ariaLabel: '유형' },
     ...TYPES.map(t => el('option', { value: t }, t)));
   type.value = i.type;
   type.onchange = () => { if (save(i, 'type', type.value)) i.auto = false; renderTypes(); renderTable(); };
-  const note = el('input', { value: i.note, ariaLabel: '특이사항', placeholder: '메모', maxLength: 1000 });
+  const note = el('input', { value: i.note, ariaLabel: '특이사항', placeholder: '메모 추가', maxLength: 1000 });
   note.onchange = () => save(i, 'note', note.value);
-  return el('tr', {},
-    el('td', {}, n + 1),
-    el('td', { className: 'l' }, el('div', { className: 'title' }, img || null, el('div', {}, link, many ? el('small', {}, i.channel) : null))),
-    el('td', {}, i.published.replaceAll('-', '.')),
-    el('td', { className: 'l' }, type),
-    el('td', { className: 'views' }, num(i.views), bar),
-    el('td', {}, num(i.likes)), el('td', {}, num(i.comments)),
-    el('td', {}, platform === 'youtube' ? duration(i.duration) : num(i.reposts)),
-    el('td', { className: 'l' }, note));
+  const stat = (label, value, cls = '') => el('td', { className: cls, 'data-label': label, title: num(value) }, compact(value));
+  const tr = el('tr', {},
+    el('td', { className: 'l content' }, el('div', { className: 'title' }, img || null,
+      el('div', {}, link({ title: i.title }, i.title), many ? el('small', {}, i.channel) : null))),
+    el('td', { className: 'date' }, dot(i.published)),
+    ...(platform === 'youtube' ? [el('td', { className: 'length' }, duration(i.duration))] : []),
+    el('td', { className: 'l type' }, type),
+    stat('조회수', i.views, 'views'), stat('좋아요', i.likes), stat('댓글', i.comments),
+    ...(platform === 'instagram' ? [stat('리포스트', i.reposts)] : []),
+    el('td', { className: 'l note' }, note));
+  tr.dataset.id = i.id;
+  return tr;
 }
 
 function save(item, field, value) {
@@ -238,8 +320,9 @@ $('settings-form').onsubmit = e => {
   const error = changes.instagram_user_id && !/^\d+$/.test(changes.instagram_user_id) && '인스타그램 계정 ID는 숫자입니다.';
   if (error) { $('settings-error').textContent = error; $('settings-error').hidden = false; return; }
   store.saveSettings(changes);
+  $('first-time').hidden = !!store.settings().youtube_api_key;
   $('settings').close();
 };
 
 preset(7);
-history().then(runs => runs.length && (show(runs[0]), $('history').value = runs[0].id)).catch(e => message(e.message));
+history().then(runs => runs.length && show(runs[0])).catch(e => message(e.message));
