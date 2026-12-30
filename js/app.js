@@ -1,7 +1,9 @@
 import { TYPES } from './classify.js';
 import { CollectError, collect, parseLink } from './collect.js';
 import { SECTIONS, download, duration as length, summarize } from './export.js';
-import { copyTable } from './sheet.js';
+import { GOOGLE_CLIENT_ID } from './config.js';
+import { createSheet, loadGoogle } from './google.js';
+import { buildSpreadsheet, copyTable } from './sheet.js';
 import * as store from './store.js';
 
 const $ = id => document.getElementById(id);
@@ -145,22 +147,36 @@ function openSheet() {
     el('option', { value: 'now' }, `지금 보는 목록만 (${SECTIONS[state.section][0]} ${now.length}개)`));
   $('sheet-status').hidden = true;
   $('sheet').showModal();
+  if (GOOGLE_CLIENT_ID) loadGoogle().catch(e => sheetStatus(e.message));
 }
-async function sendToSheet(openAfter) {
-  const items = $('sheet-scope').value === 'now' ? visible() : Object.keys(SECTIONS).flatMap(s => state.run.items.filter(i => i.section === s));
-  const status = $('sheet-status');
-  status.hidden = false;
+function sheetStatus(...content) { $('sheet-status').hidden = false; $('sheet-status').replaceChildren(...content); }
+const sheetItems = () => $('sheet-scope').value === 'now' ? visible() : Object.keys(SECTIONS).flatMap(s => state.run.items.filter(i => i.section === s));
+const newTab = (href, text) => el('a', { href, target: '_blank', rel: 'noopener' }, text);
+
+async function copyToSheet(openAfter) {
+  const items = sheetItems();
   try {
     await copyTable(items);
-    status.replaceChildren(`${items.length}개를 복사했습니다. 시트에서 Ctrl+V를 누르세요. `,
-      el('a', { href: 'https://sheets.new', target: '_blank', rel: 'noopener' }, '새 시트 열기'));
+    sheetStatus(`${items.length}개를 복사했습니다. 시트에서 Ctrl+V를 누르세요. `, newTab('https://sheets.new', '새 시트 열기'));
     if (openAfter) window.open('https://sheets.new', '_blank', 'noopener');
-  } catch { status.textContent = '복사하지 못했습니다. 브라우저 주소창 옆에서 클립보드 사용을 허용하고 다시 눌러 주세요.'; }
+  } catch { sheetStatus('복사하지 못했습니다. 브라우저 주소창 옆에서 클립보드 사용을 허용하고 다시 눌러 주세요.'); }
 }
+async function makeSheet() {
+  const items = sheetItems(), run = state.run;
+  $('make-sheet').disabled = true;
+  sheetStatus('구글 시트를 만드는 중입니다. 로그인 창이 뜨면 계정을 골라 주세요.');
+  try {
+    const url = await createSheet(GOOGLE_CLIENT_ID, buildSpreadsheet(`${names(run)} ${period(run)}`, items));
+    sheetStatus(`내 구글 드라이브에 ${items.length}개를 담은 시트를 만들었습니다. `, newTab(safeUrl(url), '만든 시트 열기'));
+  } catch (e) { sheetStatus(e.message); }
+  $('make-sheet').disabled = false;
+}
+for (const node of document.querySelectorAll('[data-sheet]')) node.hidden = (node.dataset.sheet === 'login') !== !!GOOGLE_CLIENT_ID;
 $('open-sheet').onclick = openSheet;
 $('close-sheet').onclick = () => $('sheet').close();
-$('copy-only').onclick = () => sendToSheet(false);
-$('copy-open').onclick = () => sendToSheet(true);
+$('copy-only').onclick = () => copyToSheet(false);
+$('copy-open').onclick = () => copyToSheet(true);
+$('make-sheet').onclick = makeSheet;
 
 // 기록 화면
 const COLUMNS = [

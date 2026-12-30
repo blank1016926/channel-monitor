@@ -12,7 +12,7 @@
 - 여러 채널을 한 줄에 하나씩 넣어 한 번에 수집
 - 유형은 제목으로 추정하며 표에서 고칠 수 있음 (규칙은 `js/classify.js`)
 - 특이사항 메모, 유형별 개수·평균 조회수, 정렬, 검색
-- 구글 시트로 보내기(표를 복사해 새 시트에 붙여 넣기), 엑셀 저장
+- 구글 시트로 보내기, 엑셀 저장
 - 고친 유형과 메모는 다시 수집해도 유지
 
 ## 모을 수 있는 정보
@@ -46,6 +46,17 @@ X 항목은 계정 주인만 볼 수 있거나 플랫폼이 제공하지 않는 
 3. [그래프 API 탐색기](https://developers.facebook.com/tools/explorer/)에서 `instagram_basic`, `instagram_manage_insights`, `pages_show_list`, `pages_read_engagement` 권한으로 토큰을 만듭니다.
 4. 탐색기에서 `me/accounts?fields=instagram_business_account`를 실행해 나온 `instagram_business_account`의 `id`가 계정 ID입니다.
 5. 계정 ID와 토큰을 웹의 **설정**에 넣습니다. 탐색기 토큰은 금방 만료되므로 [토큰 디버거](https://developers.facebook.com/tools/debug/accesstoken/)에서 장기 토큰으로 연장하세요.
+
+## 구글 시트 로그인 (관리자가 한 번만)
+
+`js/config.js`의 `GOOGLE_CLIENT_ID`가 비어 있으면 복사·붙여넣기 방식으로, 채워져 있으면 로그인해서 시트를 바로 만드는 방식으로 동작합니다.
+
+1. [Google Sheets API](https://console.cloud.google.com/apis/library/sheets.googleapis.com)를 사용 설정합니다.
+2. [Google Auth Platform](https://console.cloud.google.com/auth/overview)에서 앱 이름과 이메일을 넣고, 대상은 **외부**로 만든 뒤 **앱 게시**를 누릅니다.
+3. [클라이언트](https://console.cloud.google.com/auth/clients)에서 **웹 애플리케이션**을 만들고, 승인된 JavaScript 원본에 `https://blank1016926.github.io`를 넣습니다.
+4. 나온 클라이언트 ID를 `js/config.js`에 넣습니다. 클라이언트 보안 비밀번호는 쓰지 않으며, 저장소에 올리면 안 됩니다.
+
+권한은 이 웹이 만든 파일만 다루는 `drive.file` 하나이고, 로그인 정보는 저장하지 않습니다.
 
 ## 저장 위치
 

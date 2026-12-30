@@ -155,3 +155,4 @@ dialog .done{margin-top:14px;padding:10px 12px;background:var(--tint);border-rad
   .actions,.find{width:100%}.actions .primary,.find input{flex:1}
   .dialog-actions{flex-wrap:wrap}.dialog-actions .primary{flex:1 1 100%;order:-1}
 }
+dialog p[data-sheet]{margin-top:14px}

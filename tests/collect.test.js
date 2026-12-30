@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { collect, parseLink, kstDate, seconds } from '../js/collect.js';
 import { guess } from '../js/classify.js';
 import { buildWorkbook } from '../js/export.js';
-import { buildTable, toHtml, toText } from '../js/sheet.js';
+import { buildSpreadsheet, buildTable, toHtml, toText } from '../js/sheet.js';
 
 const base = { start: '2026-12-01', end: '2026-12-30', sections: ['youtube_long', 'youtube_short'], cancelled: () => false,
   settings: { youtube_api_key: 'k', instagram_user_id: '1', instagram_token: 't' } };
@@ -69,4 +69,13 @@ test('구글 시트: 썸네일 없이, 제목은 글자로', () => {
   assert.equal(rows[1][2], `'=1+1 <b> "x"`); assert.equal(rows[1][6], '');
   assert.ok(toHtml(rows).includes('&lt;b&gt;')); assert.ok(!toHtml(rows).includes('https://img'));
   assert.equal(toText(rows).split('\n')[1].split('\t').length, 11);
+});
+test('구글 시트 만들기: 종류별 탭, 날짜와 글자 값', () => {
+  const item = { section: 'youtube_short', channel: 'c', title: '=1+1', published: '2026-12-30', type: '일상', views: 3, likes: null, comments: 1, duration: 9, url: 'https://x', note: '' };
+  const s = buildSpreadsheet('t', [item, { ...item, section: 'youtube_long' }]);
+  assert.deepEqual(s.sheets.map(x => x.properties.title), ['유튜브 롱폼', '유튜브 숏폼', '유형별 요약']);
+  const cells = s.sheets[0].data[0].rowData[1].values;
+  assert.equal(cells[1].userEnteredValue.stringValue, '=1+1');
+  assert.equal(cells[2].userEnteredValue.numberValue, 46386); // 2026-12-30
+  assert.deepEqual(cells[5], {});
 });
