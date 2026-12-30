@@ -1,68 +1,87 @@
 # 채널 모니터
 
-유튜브(롱폼·숏폼)와 인스타그램 릴스의 채널 링크를 넣으면, 정한 기간에 올라온 영상을 표로 정리해 주는 웹입니다.
+유튜브와 인스타그램 릴스 **채널 링크와 기간만 넣으면** 그 기간에 올라온 영상의 조회수, 좋아요, 댓글을 모아 표로 정리해 주는 웹입니다.
 
-**바로 쓰기: https://blank1016926.github.io/channel-monitor/**
+**[웹에서 바로 써 보기](https://blank1016926.github.io/channel-monitor/)** (유튜브 API 키가 필요합니다. [무료 발급 방법](docs/SETUP.md))
 
-설치할 것이 없습니다. 브라우저에서 주소를 열고, 처음 한 번 **설정**에 아래의 API 키를 넣으면 됩니다.
+![수집 기록 화면](docs/images/record.png)
 
-## 기능
+*화면의 채널과 숫자는 예시 데이터입니다.*
 
-- 기간: 1주 / 1개월 / 3개월 / 1년 버튼 또는 날짜 직접 지정 (한국 시간 기준)
-- 여러 채널을 한 줄에 하나씩 넣어 한 번에 수집
-- 유형은 제목으로 추정하며 표에서 고칠 수 있음 (규칙은 `js/classify.js`)
-- 특이사항 메모, 유형별 개수·평균 조회수, 정렬, 검색
-- 구글 시트로 보내기, 엑셀 저장
-- 고친 유형과 메모는 다시 수집해도 유지
+## 만든 이유
 
-## 모을 수 있는 정보
+채널을 모니터링할 때는 영상을 하나씩 열어 제목, 날짜, 조회수, 유형을 시트에 옮겨 적어야 합니다. 영상이 수십 개면 시간이 오래 걸리고 숫자도 틀리기 쉽습니다. 이 과정을 링크 입력 한 번으로 줄이고, 사람은 유형 확인과 분석에 집중할 수 있게 만들었습니다.
 
-| 항목 | 유튜브 | 인스타 릴스 |
-|---|---|---|
-| 제목·날짜·링크·조회수·좋아요·댓글 | O | O |
-| 길이 | O | X |
-| 리포스트 | X | O |
-| 저장·공유 수 | X | X |
-| 도달·프로필 방문·평균 재생 시간 | X | X |
+## 주요 기능
 
-X 항목은 계정 주인만 볼 수 있거나 플랫폼이 제공하지 않는 값입니다. 채널이 숨긴 숫자는 `–`로 나옵니다.
-유튜브 라이브 탭의 지난 방송은 수집하지 않습니다.
+| 기능 | 설명 |
+|---|---|
+| 채널 수집 | 링크를 보고 유튜브와 인스타를 구분하고, 여러 채널을 한 번에 수집 |
+| 기간 선택 | 1주, 1개월, 3개월, 1년 또는 날짜 직접 지정 (한국 시간 기준) |
+| 유형 분류 | 제목으로 퍼포먼스, 비하인드, 챌린지 등을 추정하고 표에서 바로 수정 |
+| 비교 | 조회수 그래프, 유형별 개수와 평균 조회수, 정렬, 검색 |
+| 기록 | 지난 수집 기록 보관. 고친 유형과 메모는 다시 수집해도 유지 |
+| 내보내기 | 구글 시트, 엑셀 |
 
-## 유튜브 API 키 (유튜브 수집에 필요, 무료)
+<table>
+<tr><th>새로 수집</th><th>휴대폰 화면</th></tr>
+<tr><td><img src="docs/images/collect.png" alt="채널 링크와 기간을 넣는 화면" width="620"></td><td><img src="docs/images/mobile.png" alt="휴대폰에서 본 기록 화면" width="200"></td></tr>
+</table>
 
-1. [Google Cloud Console](https://console.cloud.google.com/)에서 프로젝트를 만듭니다.
-2. [YouTube Data API v3](https://console.cloud.google.com/apis/library/youtube.googleapis.com)를 사용 설정합니다.
-3. [사용자 인증 정보](https://console.cloud.google.com/apis/credentials)에서 **API 키**를 만들고, 웹의 **설정**에 붙여 넣습니다.
-4. 권장: 키의 "웹사이트 제한"에 `https://blank1016926.github.io/*`를, "API 제한"에 YouTube Data API v3를 지정합니다.
+## 구조
 
-롱폼·숏폼 구분에는 유튜브가 채널마다 자동으로 만드는 재생목록(`UULF…`, `UUSH…`)을 씁니다. 문서화되지 않은 기능이라 나중에 바뀔 수 있습니다.
+서버 없이 브라우저가 공식 API를 직접 부릅니다.
 
-## 인스타그램 연결 (릴스 수집에 필요)
+```mermaid
+flowchart LR
+  U[채널 링크, 기간] --> A[브라우저]
+  A -->|YouTube Data API| Y[유튜브]
+  A -->|Graph API| I[인스타그램]
+  A <--> D[(브라우저 저장소)]
+  A --> S[구글 시트]
+  A --> E[엑셀 파일]
+```
 
-공식 Graph API의 [Business Discovery](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-facebook-login/business-discovery)를 씁니다. 수집할 상대 계정도 비즈니스/크리에이터 계정이어야 합니다.
+| 파일 | 역할 |
+|---|---|
+| `js/collect.js` | 링크 해석, 유튜브·인스타 수집 |
+| `js/classify.js` | 제목으로 유형 추정 |
+| `js/store.js` | 기록, 메모, 설정 저장 |
+| `js/sheet.js`, `js/google.js`, `js/export.js` | 구글 시트와 엑셀 내보내기 |
+| `js/app.js` | 화면 |
+| `tests/` | 자동 테스트 |
 
-1. 내 인스타그램을 비즈니스 또는 크리에이터 계정으로 바꾸고 페이스북 페이지에 연결합니다.
-2. [Meta for Developers](https://developers.facebook.com/apps/)에서 앱을 만듭니다.
-3. [그래프 API 탐색기](https://developers.facebook.com/tools/explorer/)에서 `instagram_basic`, `instagram_manage_insights`, `pages_show_list`, `pages_read_engagement` 권한으로 토큰을 만듭니다.
-4. 탐색기에서 `me/accounts?fields=instagram_business_account`를 실행해 나온 `instagram_business_account`의 `id`가 계정 ID입니다.
-5. 계정 ID와 토큰을 웹의 **설정**에 넣습니다. 탐색기 토큰은 금방 만료되므로 [토큰 디버거](https://developers.facebook.com/tools/debug/accesstoken/)에서 장기 토큰으로 연장하세요.
+**사용 기술:** JavaScript(ES 모듈, 프레임워크 없음), HTML/CSS, IndexedDB, YouTube Data API v3, Instagram Graph API, GitHub Pages, [ExcelJS](https://github.com/exceljs/exceljs)
 
-## 구글 시트 로그인 (관리자가 한 번만)
+## 만들면서 정한 것
 
-`js/config.js`의 `GOOGLE_CLIENT_ID`가 비어 있으면 복사·붙여넣기 방식으로, 채워져 있으면 로그인해서 시트를 바로 만드는 방식으로 동작합니다.
+- **서버를 없앴습니다.** 처음에는 Python 서버로 만들었지만 사용자가 설치하고 실행해야 했습니다. 주소만 열면 쓸 수 있도록 정적 웹으로 다시 만들었고, API 키를 보관할 서버도 필요 없어졌습니다.
+- **페이지를 긁지 않고 공식 API를 씁니다.** 화면이 바뀌어도 잘 깨지지 않고, 내 계정으로 자동 수집하다 정지될 위험도 피할 수 있습니다.
+- **필요한 만큼만 요청합니다.** 최신 영상부터 50개씩 읽다가 기간을 벗어나면 멈춰 API 사용량을 아낍니다.
+- **롱폼과 숏폼을 길이로 추측하지 않습니다.** 유튜브가 채널마다 자동으로 만드는 롱폼·숏폼 재생목록을 사용합니다.
+- **내보낼 때 제목을 글자로 고정합니다.** `=`로 시작하는 제목이 엑셀이나 시트에서 수식으로 실행되는 것을 막습니다.
 
-1. [Google Sheets API](https://console.cloud.google.com/apis/library/sheets.googleapis.com)를 사용 설정합니다.
-2. [Google Auth Platform](https://console.cloud.google.com/auth/overview)에서 앱 이름과 이메일을 넣고, 대상은 **외부**로 만든 뒤 **앱 게시**를 누릅니다.
-3. [클라이언트](https://console.cloud.google.com/auth/clients)에서 **웹 애플리케이션**을 만들고, 승인된 JavaScript 원본에 `https://blank1016926.github.io`를 넣습니다.
-4. 나온 클라이언트 ID를 `js/config.js`에 넣습니다. 클라이언트 보안 비밀번호는 쓰지 않으며, 저장소에 올리면 안 됩니다.
+## 데이터와 보안
 
-권한은 이 웹이 만든 파일만 다루는 `drive.file` 하나이고, 로그인 정보는 저장하지 않습니다.
+- 수집 기록, 메모, API 키는 **접속한 브라우저에만** 저장됩니다.
+- 허용한 주소로만 통신하도록 콘텐츠 보안 정책(CSP)을 적용했습니다.
+- 다른 기기와 기록이 공유되지 않고, 브라우저의 사이트 데이터를 지우면 사라집니다. 중요한 결과는 내보내 두세요.
 
-## 저장 위치
+## 현재 상태와 한계
 
-API 키·토큰·수집 기록·메모는 접속한 **브라우저에만** 저장됩니다. 다른 기기나 다른 브라우저에서는 보이지 않고, 방문 기록과 함께 사이트 데이터를 지우면 사라집니다. 필요한 결과는 엑셀로 저장해 두세요.
+- **유튜브:** 사용할 수 있습니다. 지난 라이브 방송은 수집하지 않습니다.
+- **인스타그램 릴스:** 코드는 있지만 실제 계정 연결 테스트는 아직 하지 않았습니다. 비즈니스/크리에이터 계정만 수집할 수 있습니다.
+- **구글 시트:** 표를 복사해 붙여 넣는 방식입니다. 로그인해서 시트를 바로 만드는 기능은 코드만 있고 꺼져 있습니다.
+- 저장 수, 공유 수, 도달처럼 다른 계정에 공개되지 않는 값은 모을 수 없습니다.
+- 롱폼·숏폼 재생목록은 유튜브 공식 문서에 없는 기능이라 나중에 바뀔 수 있습니다.
 
 ## 개발
 
-서버와 빌드 과정이 없는 정적 웹입니다. `main` 브랜치가 GitHub Pages로 그대로 배포됩니다.
-테스트는 `npm test`(Node.js 필요), 엑셀 저장에는 [ExcelJS](https://github.com/exceljs/exceljs)(MIT)를 씁니다.
+빌드 과정이 없습니다. 저장소를 받은 뒤 아래처럼 실행합니다.
+
+```sh
+python3 -m http.server 8000   # http://localhost:8000
+npm test                      # Node.js 필요
+```
+
+`main` 브랜치에 올리면 GitHub Pages로 자동 배포됩니다. API 키와 인스타 연결 방법은 [설정 방법](docs/SETUP.md)에 있습니다.

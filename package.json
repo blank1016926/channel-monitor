@@ -1,1 +1,9 @@
-{"private": true, "type": "module", "scripts": {"test": "node --test tests/*.test.js"}}
+{
+  "name": "channel-monitor",
+  "description": "유튜브·인스타 릴스 채널 영상 정보를 기간별로 모아 정리하는 웹",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  }
+}
