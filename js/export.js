@@ -73,7 +73,7 @@ export async function download(run) {
   const data = await buildWorkbook(window.ExcelJS, run).xlsx.writeBuffer();
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-  a.download = `채널모니터_${run.start}_${run.end}.xlsx`;
+  a.download = `${run.name.replace(/[\\/:*?"<>|]/g, ' ').trim() || '채널모니터'}_${run.start}_${run.end}.xlsx`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }

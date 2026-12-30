@@ -7,7 +7,7 @@ import { buildSpreadsheet, copyTable } from './sheet.js';
 import * as store from './store.js';
 
 const $ = id => document.getElementById(id);
-const state = { run: null, section: null, type: null, sort: 'published', desc: true, busy: false, cancel: false };
+const state = { run: null, channel: null, section: null, type: null, sort: 'published', desc: true, busy: false, cancel: false };
 
 // 화면 요소를 만든다. 문자열은 항상 글자로만 들어가므로 제목에 태그가 있어도 안전하다.
 function el(tag, props = {}, ...kids) {
@@ -92,8 +92,9 @@ function setBusy(busy) {
 $('cancel').onclick = () => { state.cancel = true; $('progress-text').textContent = '중지하는 중…'; };
 
 function show(run) {
-  state.section = state.type = null;
+  state.channel = state.section = state.type = null;
   $('search').value = '';
+  editName(false);
   state.run = run && { ...run, items: store.withNotes(run.items) };
   message(run?.errors.join('\n'));
   render();
@@ -102,7 +103,9 @@ function show(run) {
 const dot = d => d.replaceAll('-', '.');
 const period = r => `${dot(r.start)} ~ ${dot(r.start.slice(0, 4) === r.end.slice(0, 4) ? r.end.slice(5) : r.end)}`;
 const when = iso => new Date(iso).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-const names = r => r.profiles.map(p => p.name).filter((n, i, all) => all.indexOf(n) === i).join(', ') || '채널';
+const channels = r => [...new Set([...r.profiles.map(p => p.name), ...r.items.map(i => i.channel)])];
+const autoName = r => channels(r).join(', ') || '채널';
+const names = r => r.title || autoName(r);
 const SHORT = { youtube_long: '롱폼', youtube_short: '숏폼', instagram_reels: '릴스' };
 
 async function history() {
@@ -125,6 +128,29 @@ async function open(id) {
   if (state.busy) return message('수집이 끝난 뒤에 볼 수 있습니다.');
   try { show(await store.getRun(id)); window.scrollTo(0, 0); } catch (err) { message(err.message); }
 }
+// 기록 이름 바꾸기. 비워서 저장하면 채널 이름으로 돌아간다.
+function editName(on) {
+  $('name-form').hidden = !on;
+  $('name-view').hidden = on;
+  if (!on) return;
+  $('name-input').value = names(state.run);
+  $('name-input').placeholder = autoName(state.run);
+  $('name-input').select();
+}
+$('rename').onclick = () => editName(true);
+$('name-cancel').onclick = () => { editName(false); $('rename').focus(); };
+$('name-input').onkeydown = e => { if (e.key === 'Escape') $('name-cancel').click(); };
+$('name-form').onsubmit = async e => {
+  e.preventDefault();
+  const typed = $('name-input').value.trim(), title = typed === autoName(state.run) ? '' : typed;
+  try {
+    await store.renameRun(state.run.id, title);
+    state.run.title = title;
+    $('run-title').textContent = names(state.run);
+    editName(false); $('rename').focus();
+    await history();
+  } catch (err) { message(err.message); }
+};
 $('new-run').onclick = () => { show(null); $('links').focus(); };
 $('delete').onclick = async () => {
   if (!confirm('이 수집 기록을 지울까요? 직접 적은 유형과 특이사항은 남습니다.')) return;
@@ -135,14 +161,16 @@ $('delete').onclick = async () => {
 };
 $('export').onclick = async () => {
   $('export').disabled = true;
-  try { await download(state.run); } catch (err) { message(err.message); }
+  const run = state.run;
+  try { await download({ ...run, name: state.channel || names(run), items: scoped(), profiles: run.profiles.filter(p => !state.channel || p.name === state.channel) }); } catch (err) { message(err.message); }
   $('export').disabled = false;
 };
 
 // 구글 시트
 function openSheet() {
-  const all = state.run.items, now = visible();
+  const all = state.run.items, now = visible(), mine = scoped();
   $('sheet-scope').replaceChildren(
+    ...(state.channel ? [el('option', { value: 'channel' }, `${state.channel} 채널 전체 (${mine.length}개)`)] : []),
     el('option', { value: 'all' }, `이 기록 전체 (${all.length}개)`),
     el('option', { value: 'now' }, `지금 보는 목록만 (${SECTIONS[state.section][0]} ${now.length}개)`));
   $('sheet-status').hidden = true;
@@ -150,7 +178,12 @@ function openSheet() {
   if (GOOGLE_CLIENT_ID) loadGoogle().catch(e => sheetStatus(e.message));
 }
 function sheetStatus(...content) { $('sheet-status').hidden = false; $('sheet-status').replaceChildren(...content); }
-const sheetItems = () => $('sheet-scope').value === 'now' ? visible() : Object.keys(SECTIONS).flatMap(s => state.run.items.filter(i => i.section === s));
+function sheetItems() {
+  const scope = $('sheet-scope').value;
+  if (scope === 'now') return visible();
+  const items = scope === 'channel' ? scoped() : state.run.items;
+  return Object.keys(SECTIONS).flatMap(s => items.filter(i => i.section === s));
+}
 const newTab = (href, text) => el('a', { href, target: '_blank', rel: 'noopener' }, text);
 
 async function copyToSheet(openAfter) {
@@ -166,7 +199,7 @@ async function makeSheet() {
   $('make-sheet').disabled = true;
   sheetStatus('구글 시트를 만드는 중입니다. 로그인 창이 뜨면 계정을 골라 주세요.');
   try {
-    const url = await createSheet(GOOGLE_CLIENT_ID, buildSpreadsheet(`${names(run)} ${period(run)}`, items));
+    const url = await createSheet(GOOGLE_CLIENT_ID, buildSpreadsheet(`${$('sheet-scope').value !== 'all' && state.channel || names(run)} ${period(run)}`, items));
     sheetStatus(`내 구글 드라이브에 ${items.length}개를 담은 시트를 만들었습니다. `, newTab(safeUrl(url), '만든 시트 열기'));
   } catch (e) { sheetStatus(e.message); }
   $('make-sheet').disabled = false;
@@ -183,7 +216,8 @@ const COLUMNS = [
   ['콘텐츠', 'title', 'l'], ['업로드', 'published'], ['길이', 'duration', '', 'youtube'], ['유형', 'type', 'l'],
   ['조회수', 'views'], ['좋아요', 'likes'], ['댓글', 'comments'], ['리포스트', 'reposts', '', 'instagram'], ['특이사항', null, 'l'],
 ];
-const inSection = () => state.run.items.filter(i => i.section === state.section);
+const scoped = () => state.run.items.filter(i => !state.channel || i.channel === state.channel);
+const inSection = () => scoped().filter(i => i.section === state.section);
 function visible() {
   const q = $('search').value.trim().toLowerCase(), key = state.sort, dir = state.desc ? -1 : 1;
   return inSection().filter(i => (!state.type || i.type === state.type) && (!q || i.title.toLowerCase().includes(q)))
@@ -198,25 +232,42 @@ function render() {
   $('collect').hidden = !!run;
   $('result').hidden = !run;
   if (!run) { delete document.body.dataset.section; return; }
-  const present = Object.keys(SECTIONS).filter(s => run.items.some(i => i.section === s));
+  const present = Object.keys(SECTIONS).filter(s => scoped().some(i => i.section === s));
   if (!present.includes(state.section)) state.section = present[0] || null;
   document.body.dataset.section = state.section || '';
   $('result').classList.toggle('no-items', !present.length);
   $('open-sheet').disabled = !present.length;
+  $('rename').hidden = run.id == null;
+  renderChannels();
 
   $('run-title').textContent = names(run);
   $('run-period').textContent = `${period(run)} 영상, ${when(run.created)}에 수집`;
-  $('profiles').replaceChildren(...run.profiles.map(p => el('p', {}, el('b', {}, p.handle),
+  $('profiles').replaceChildren(...run.profiles.filter(p => !state.channel || p.name === state.channel).map(p => el('p', {}, el('b', {}, p.handle),
     ...[[p.platform === 'youtube' ? '구독자' : '팔로워', compact(p.followers), p.followers],
       [p.platform === 'youtube' ? '동영상' : '게시물', num(p.posts), p.posts], ['총 조회수', compact(p.total_views), p.total_views]]
       .filter(x => x[2] != null).map(([k, v]) => el('span', {}, `${k} ${v}`)))));
   $('tabs').replaceChildren(...present.map(s => {
     const b = el('button', { role: 'tab', onclick: () => { state.section = s; state.type = null; render(); } },
-      SECTIONS[s][0], el('span', {}, run.items.filter(i => i.section === s).length));
+      SECTIONS[s][0], el('span', {}, scoped().filter(i => i.section === s).length));
     b.setAttribute('aria-selected', s === state.section);
     return b;
   }));
   renderSummary(); renderTypes(); renderTable();
+}
+
+// 채널이 둘 이상이면 골라 볼 수 있다. 고르면 탭, 요약, 그래프, 목록이 모두 그 채널만 보인다.
+function renderChannels() {
+  const run = state.run, list = channels(run);
+  $('channels').hidden = list.length < 2;
+  $('channels').replaceChildren(...[null, ...list].map(c => {
+    const b = el('button', { onclick: () => {
+      state.channel = c; state.type = null; $('search').value = '';
+      render();
+      $('channels').querySelector('[aria-pressed=true]').focus();
+    } }, c || '모든 채널', el('span', {}, run.items.filter(i => !c || i.channel === c).length));
+    b.setAttribute('aria-pressed', state.channel === c);
+    return b;
+  }));
 }
 
 function renderSummary() {
@@ -283,7 +334,7 @@ function renderTable() {
   $('rows').replaceChildren(...list.map(i => row(i, platform, many)));
   renderBars(list);
   $('none').hidden = list.length > 0;
-  $('none').textContent = all.length ? '조건에 맞는 영상이 없습니다.' : '이 기간에 올라온 영상을 찾지 못했습니다. 기간을 넓혀 다시 수집해 보세요.';
+  $('none').textContent = all.length ? '조건에 맞는 영상이 없습니다.' : '이 기간에 올라온 영상이 없습니다. 기간을 넓혀 다시 수집해 보세요.';
 }
 
 function row(i, platform, many) {

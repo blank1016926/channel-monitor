@@ -65,11 +65,21 @@ main{padding:32px 36px 80px;max-width:1440px;width:100%}
 /* 기록 보기 */
 .result-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px 24px;flex-wrap:wrap}
 .actions{display:flex;gap:8px;flex-wrap:wrap}
+.small{padding:4px 10px;font-size:14px}
+.result-head>div:first-child{flex:1 1 340px;min-width:0}
+.name-row{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}
+#name-input{font-size:20px;font-weight:700;flex:1 1 220px;max-width:460px;min-width:0;padding:4px 10px}
+.name-row .small{min-height:34px}
+.channels{display:flex;flex-wrap:wrap;gap:6px;margin-top:20px}
+.channels button{border:1px solid #c6cdd8;background:#fff;border-radius:18px;padding:6px 15px;font-weight:650;overflow-wrap:anywhere}
+.channels button:not([aria-pressed=true]):hover{background:var(--soft)}
+.channels [aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.channels span{margin-left:6px;font-weight:400;font-variant-numeric:tabular-nums}
 .profiles{margin:12px 0 24px;font-size:14px}
 .profiles p{display:flex;gap:2px 16px;flex-wrap:wrap}.profiles span{color:var(--muted)}
 .tabs{display:flex;gap:4px;border-bottom:2px solid var(--accent)}
 .tabs button{border:0;background:none;padding:10px 16px;border-radius:6px 6px 0 0;font-weight:650;color:var(--muted);white-space:nowrap}
-.tabs button:hover{background:var(--soft)}
+.tabs button:not([aria-selected=true]):hover{background:var(--soft)}
 .tabs span{margin-left:7px;font-weight:400;font-variant-numeric:tabular-nums}
 .tabs [aria-selected=true]{background:var(--accent);color:#fff}
 .summary{display:flex;gap:16px 48px;margin:22px 0 18px;flex-wrap:wrap}

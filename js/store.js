@@ -41,5 +41,9 @@ async function runs(mode, action) {
 }
 export const addRun = run => runs('readwrite', s => s.add(run));
 export const getRun = id => runs('readonly', s => s.get(id));
+export async function renameRun(id, title) {
+  const run = await getRun(id);
+  return runs('readwrite', s => s.put({ ...run, title }));
+}
 export const deleteRun = id => runs('readwrite', s => s.delete(id));
 export const listRuns = async () => (await runs('readonly', s => s.getAll())).reverse();
